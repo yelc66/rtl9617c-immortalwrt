@@ -1,21 +1,8 @@
-#
-# RTL9617C 源码仓库自动编译流水线（基于 P3TERX/Actions-OpenWrt 模板改造）
-#
-# 本 workflow 运行在 crysister/rtl9617c-immortalwrt 源码仓库内：
-#   - 任意分支 push 自动编译当前提交（使用提交里的 configs/ 与 diy-part*.sh）
-#   - 也支持 Actions 页面 workflow_dispatch 手动选择机型和参数
-#   - 编译产物上传 Artifact，并按配置发布到本仓库 Release
-#
-# This is free software, licensed under the MIT License.
-#
-
 name: Realtek Taurus ImmortalWrt Builder
 
 on:
   push:
-    branches:
-      - '**'
-  repository_dispatch:
+    branches: [pt1570-h10-ct-ss]
   workflow_dispatch:
     inputs:
       soc:
@@ -25,41 +12,10 @@ on:
         type: choice
         options:
           - taurus
-      profile:
-        description: '机型（常用机型直接选；all=全部机型）'
-        required: true
-        default: 'youhua_pt1500_h10_2p5g'
-        type: choice
-        options:
-          # ---- taurus (RTL9617C / RTL9615C / RTL9607DM) ----
-          - youhua_pt1500_h10_2p5g
-          - youhua_pt1500_h01_2p5g
-          - youhua_pt1570_h10_cu_2p5g
-          - youhua_pt1570_h10_ct_2p5g
-          - tianyi_tyfza1_2p5g
-          - tianyi_tyfca1_2p5g
-          - youhua_pt1570_r10_4ge
-          - tianyi_tyfza1_4ge
-          - tianyi_tyfza1_2p5g_asic
-          - tianyi_tyfza1_4ge_asic
-          # ---- 全部 ----
-          - all
-      profile_custom:
-        description: '机型（自定义，填了则覆盖上面的选择；一般留空）'
-        required: false
-        default: ''
       config_file:
         description: '使用的配置文件（一般留 auto）'
         required: false
         default: 'auto'
-      upload_release:
-        description: '发布到 Release'
-        required: true
-        default: 'true'
-        type: choice
-        options:
-          - 'true'
-          - 'false'
       reuse_toolchain:
         description: '复用工具链（工具链没变就直接沿用缓存，省 20~40 分钟）'
         required: true
@@ -86,17 +42,17 @@ on:
       lucky:
         description: '可选插件：Lucky（DDNS / 反向代理）'
         required: false
-        default: false
+        default: true
         type: boolean
       wireguard:
         description: '可选插件：WireGuard（wireguard-tools + luci-proto-wireguard）'
         required: false
-        default: false
+        default: true
         type: boolean
       extra_packages:
         description: '额外编译的 package（空格或逗号分隔，如 luci-app-ttyd kmod-usb-storage；插件请优先用上面的勾选项）'
         required: false
-        default: ''
+        default: 'luci-app-nikki luci-i18n-nikki-zh-cn luci-app-sqm luci-i18n-sqm-zh-cn luci-app-ttyd luci-i18n-ttyd-zh-cn luci-app-autoreboot luci-i18n-autoreboot-zh-cn'
         type: string
       rtl9617c_pon:
         description: '9617c 组件：PON 控制套件（rtl9617c-pon-control + luci-app-rtl9617c-pon）'
@@ -165,24 +121,20 @@ on:
 
 env:
   BUILD_ROOT: /workdir
-  # 当前源码仓库与触发本次构建的分支（仅用于日志 / Release 说明）
-  SOURCE: ${{ github.repository }}
-  REPO_URL: ${{ github.server_url }}/${{ github.repository }}
-  REPO_BRANCH: ${{ github.ref_name }}
-
+  SOURCE: crysister/rtl9617c-immortalwrt
+  REPO_URL: https://github.com/crysister/rtl9617c-immortalwrt
+  REPO_BRANCH: master
   FEEDS_CONF: ''
   CONFIG_FILE: .config
   DIY_P1_SH: diy-part1.sh
   DIY_P2_SH: diy-part2.sh
 
   SOC: ${{ github.event.inputs.soc || 'taurus' }}
-  # 机型：下拉选择优先，profile_custom 填了则覆盖（用于 all 之外的临时机型）
-  PROFILE: ${{ github.event.inputs.profile_custom || github.event.inputs.profile || 'youhua_pt1500_h10_2p5g' }}
+  PROFILE: youhua_pt1570_h10_ct_2p5g
   CONFIG_NAME: ${{ github.event.inputs.config_file || 'auto' }}
 
   UPLOAD_BIN_DIR: false
   UPLOAD_FIRMWARE: true
-  UPLOAD_RELEASE: ${{ github.event.inputs.upload_release || 'true' }}
   # 复用工具链：true = 工具链没变就吃缓存（默认）；false = 忽略缓存强制重编工具链
   REUSE_TOOLCHAIN: ${{ github.event.inputs.reuse_toolchain || 'true' }}
 
@@ -190,11 +142,8 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 
-# GITHUB_TOKEN 权限显式声明：本仓库默认是 read（新建仓库的 GitHub 默认值），
-# 不写这一段的话 release 上传会报 Resource not accessible by integration。
 permissions:
-  contents: write   # 建 release / 传 assets / 打 tag
-  actions: write    # 删除旧 workflow run
+  contents: read
 jobs:
   build:
     # ponwrt 走 ImmortalWrt 主线（内核 6.18），用 24.04 而非模板默认的 22.04：
@@ -203,7 +152,11 @@ jobs:
 
     steps:
     - name: Checkout
-      uses: actions/checkout@main
+      uses: actions/checkout@v4
+      with:
+        repository: ${{ env.SOURCE }}
+        ref: ${{ env.REPO_BRANCH }}
+        persist-credentials: false
 
     - name: 环境自检
       run: |
@@ -262,11 +215,12 @@ jobs:
         ADD_OPENCLASH: ${{ github.event.inputs.openclash || 'false' }}
         ADD_PASSWALL2: ${{ github.event.inputs.passwall2 || 'false' }}
         ADD_MOSDNS: ${{ github.event.inputs.mosdns || 'false' }}
-        ADD_LUCKY: ${{ github.event.inputs.lucky || 'false' }}
+        ADD_LUCKY: ${{ github.event.inputs.lucky || 'true' }}
         ADD_FTTR: ${{ github.event.inputs.rtl9617c_fttr || 'true' }}
         ADD_FXS: ${{ github.event.inputs.rtl9617c_fxs || 'true' }}
       run: |
         [ -n "$FEEDS_CONF" ] && [ -e "$FEEDS_CONF" ] && mv "$FEEDS_CONF" openwrt/feeds.conf.default
+        echo 'src-git nikki https://github.com/nikkinikki-org/OpenWrt-nikki.git;main' >> openwrt/feeds.conf.default
         chmod +x "$DIY_P1_SH"
         cd openwrt
         "$GITHUB_WORKSPACE/$DIY_P1_SH"
@@ -350,9 +304,9 @@ jobs:
         OPT_OPENCLASH: ${{ github.event.inputs.openclash || 'false' }}
         OPT_PASSWALL2: ${{ github.event.inputs.passwall2 || 'false' }}
         OPT_MOSDNS: ${{ github.event.inputs.mosdns || 'false' }}
-        OPT_LUCKY: ${{ github.event.inputs.lucky || 'false' }}
-        OPT_WIREGUARD: ${{ github.event.inputs.wireguard || 'false' }}
-        EXTRA_PACKAGES: ${{ github.event.inputs.extra_packages || '' }}
+        OPT_LUCKY: ${{ github.event.inputs.lucky || 'true' }}
+        OPT_WIREGUARD: ${{ github.event.inputs.wireguard || 'true' }}
+        EXTRA_PACKAGES: ${{ github.event.inputs.extra_packages || 'luci-app-nikki luci-i18n-nikki-zh-cn luci-app-sqm luci-i18n-sqm-zh-cn luci-app-ttyd luci-i18n-ttyd-zh-cn luci-app-autoreboot luci-i18n-autoreboot-zh-cn' }}
         OPTIONAL_PACKAGES_FILE: ${{ runner.temp }}/optional-packages.txt
       run: |
         cd openwrt
@@ -937,6 +891,7 @@ jobs:
       if: steps.compile.outputs.status == 'success' && env.UPLOAD_FIRMWARE == 'true' && !cancelled()
       run: |
         cd bin/targets/*/*
+        test -s "immortalwrt-taurus-generic-${PROFILE}-squashfs-sysupgrade.itb"
         rm -rf packages
         echo "FIRMWARE=$(pwd -P)" >> "$GITHUB_ENV"
         echo "status=success" >> "$GITHUB_OUTPUT"
@@ -947,59 +902,3 @@ jobs:
       with:
         name: Taurus_firmware${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
         path: ${{ env.FIRMWARE }}
-
-    - name: Generate release tag
-      id: tag
-      if: steps.compile.outputs.status == 'success' && env.UPLOAD_RELEASE == 'true' && !cancelled()
-      run: |
-        echo "release_tag=taurus-$(date +"%Y.%m.%d-%H%M")" >> "$GITHUB_OUTPUT"
-        {
-          echo "Realtek Taurus ImmortalWrt ${SOC} / ${PROFILE}"
-          echo ""
-          echo "- 源码: ${SOURCE}@${REPO_BRANCH}"
-          echo "- SoC: \`${SOC}\`"
-          echo "- 机型: \`${PROFILE}\`"
-          echo "- 构建: $(date +'%Y-%m-%d %H:%M:%S %Z')"
-        } > release.txt
-        echo "status=success" >> "$GITHUB_OUTPUT"
-
-    - name: Upload firmware to release
-      uses: softprops/action-gh-release@master
-      if: steps.tag.outputs.status == 'success' && !cancelled()
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        tag_name: ${{ steps.tag.outputs.release_tag }}
-        body_path: release.txt
-        files: ${{ env.FIRMWARE }}/*
-
-    - name: Delete workflow runs
-      if: (!cancelled())
-      uses: Mattraks/delete-workflow-runs@main
-      with:
-        retain_days: 0
-        keep_minimum_runs: 2
-
-    # 原来用 dev-drprasad/delete-older-releases@master，但它的 action.yml
-    # 至今还是 `using: node20` → 每次发版都吃一条 Node 20 弃用警告。
-    # 上游长期没跟进，改成 runner 自带的 gh CLI，行为等价：
-    #   keep_latest: 3  → 只留最新 3 个
-    #   delete_tags: true → --cleanup-tag 连 tag 一起删
-    - name: Remove old Releases
-      if: env.UPLOAD_RELEASE == 'true' && !cancelled()
-      env:
-        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        echo "现有 release："
-        gh release list --limit 100
-        # 落文件再 while read：管道会进子 shell；且 `[ -z "$x" ] && continue`
-        # 在 bash -e 下整条返回 1 会直接杀脚本，必须写成 if。
-        gh release list --limit 100 --json tagName,createdAt \
-          --jq 'sort_by(.createdAt) | reverse | .[3:] | .[].tagName' > /tmp/old-tags.txt
-        while IFS= read -r tag; do
-          if [ -z "$tag" ]; then
-            continue
-          fi
-          echo "删除旧 release: $tag"
-          gh release delete "$tag" --yes --cleanup-tag || echo "警告：$tag 删除失败，跳过"
-        done < /tmp/old-tags.txt
