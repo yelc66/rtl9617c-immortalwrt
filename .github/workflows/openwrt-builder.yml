@@ -1,8 +1,6 @@
 name: Realtek Taurus ImmortalWrt Builder
 
 on:
-  push:
-    branches: [pt1570-h10-ct-ss]
   workflow_dispatch:
     inputs:
       soc:
@@ -42,7 +40,7 @@ on:
       lucky:
         description: '可选插件：Lucky（DDNS / 反向代理）'
         required: false
-        default: true
+        default: false
         type: boolean
       wireguard:
         description: '可选插件：WireGuard（wireguard-tools + luci-proto-wireguard）'
@@ -52,7 +50,7 @@ on:
       extra_packages:
         description: '额外编译的 package（空格或逗号分隔，如 luci-app-ttyd kmod-usb-storage；插件请优先用上面的勾选项）'
         required: false
-        default: 'luci-app-nikki luci-i18n-nikki-zh-cn luci-app-sqm luci-i18n-sqm-zh-cn luci-app-ttyd luci-i18n-ttyd-zh-cn luci-app-autoreboot luci-i18n-autoreboot-zh-cn'
+        default: 'luci-app-nikki luci-i18n-nikki-zh-cn luci-app-sqm luci-i18n-sqm-zh-cn luci-app-ttyd luci-i18n-ttyd-zh-cn luci-app-autoreboot luci-i18n-autoreboot-zh-cn ddns-go luci-app-ddns-go luci-i18n-ddns-go-zh-cn'
         type: string
       rtl9617c_pon:
         description: '9617c 组件：PON 控制套件（rtl9617c-pon-control + luci-app-rtl9617c-pon）'
@@ -123,7 +121,8 @@ env:
   BUILD_ROOT: /workdir
   SOURCE: crysister/rtl9617c-immortalwrt
   REPO_URL: https://github.com/crysister/rtl9617c-immortalwrt
-  REPO_BRANCH: master
+  REPO_BRANCH: 58c68ca206d70abee37ed1b0da16926f027a2ff4
+  PT: .pt-src/overlay/pt1570
   FEEDS_CONF: ''
   CONFIG_FILE: .config
   DIY_P1_SH: diy-part1.sh
@@ -133,7 +132,6 @@ env:
   PROFILE: youhua_pt1570_h10_ct_2p5g
   CONFIG_NAME: ${{ github.event.inputs.config_file || 'auto' }}
 
-  UPLOAD_BIN_DIR: false
   UPLOAD_FIRMWARE: true
   # 复用工具链：true = 工具链没变就吃缓存（默认）；false = 忽略缓存强制重编工具链
   REUSE_TOOLCHAIN: ${{ github.event.inputs.reuse_toolchain || 'true' }}
@@ -156,6 +154,31 @@ jobs:
       with:
         repository: ${{ env.SOURCE }}
         ref: ${{ env.REPO_BRANCH }}
+        persist-credentials: false
+
+    - name: 仅取触发提交的 PT1570 集成文件
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ github.sha }}
+        path: .pt-src/overlay
+        sparse-checkout: /pt1570/
+        sparse-checkout-cone-mode: false
+        persist-credentials: false
+
+    - name: Checkout Nikki Concord v0.1.0-r54
+      uses: actions/checkout@v4
+      with:
+        repository: user-7392/nikki-concord
+        ref: 5e3f1121f8959094ae1df86eb4cef176356e284a
+        path: .pt-src/r54
+        persist-credentials: false
+
+    - name: Checkout Concord
+      uses: actions/checkout@v4
+      with:
+        repository: concord-net/concord
+        ref: 3eb1c48768551095ed85057169bfd1ab760c0261
+        path: .pt-src/concord
         persist-credentials: false
 
     - name: 环境自检
@@ -202,6 +225,13 @@ jobs:
 
     - name: 准备源码目录
       run: |
+        test "$(git rev-parse HEAD)" = "$REPO_BRANCH"
+        test "$(git -C .pt-src/overlay rev-parse HEAD)" = "$GITHUB_SHA"
+        bash "$PT/prepare.sh"
+        rustup toolchain install 1.100.0 --profile minimal --target aarch64-unknown-linux-musl
+        go_root=$(GOTOOLCHAIN=go1.27.3 go env GOROOT)
+        test -x "$go_root/bin/go"
+        echo "PT_GO_ROOT=$go_root" >> "$GITHUB_ENV"
         df -hT "$GITHUB_WORKSPACE"
         mkdir -p /workdir
         ln -sfn "$GITHUB_WORKSPACE" /workdir/openwrt
@@ -215,12 +245,11 @@ jobs:
         ADD_OPENCLASH: ${{ github.event.inputs.openclash || 'false' }}
         ADD_PASSWALL2: ${{ github.event.inputs.passwall2 || 'false' }}
         ADD_MOSDNS: ${{ github.event.inputs.mosdns || 'false' }}
-        ADD_LUCKY: ${{ github.event.inputs.lucky || 'true' }}
+        ADD_LUCKY: ${{ github.event.inputs.lucky || 'false' }}
         ADD_FTTR: ${{ github.event.inputs.rtl9617c_fttr || 'true' }}
         ADD_FXS: ${{ github.event.inputs.rtl9617c_fxs || 'true' }}
       run: |
         [ -n "$FEEDS_CONF" ] && [ -e "$FEEDS_CONF" ] && mv "$FEEDS_CONF" openwrt/feeds.conf.default
-        echo 'src-git nikki https://github.com/nikkinikki-org/OpenWrt-nikki.git;main' >> openwrt/feeds.conf.default
         chmod +x "$DIY_P1_SH"
         cd openwrt
         "$GITHUB_WORKSPACE/$DIY_P1_SH"
@@ -229,6 +258,10 @@ jobs:
       run: |
         cd openwrt
         ./scripts/feeds update -a
+        while read -r kind feed uri; do
+          test "$(git -C "feeds/$feed" rev-parse HEAD)" = "${uri##*^}"
+        done < "$PT/feeds.lock"
+        git -C feeds/nikki apply "$GITHUB_WORKSPACE/$PT/nikki-fw4.patch"
         # crysister/rtl9617c-packages 以 git submodule 聚合 10 个子仓库，确保递归拉齐
         if [ -f feeds/rtl9617c/.gitmodules ]; then
           (cd feeds/rtl9617c && git submodule update --init --recursive)
@@ -288,7 +321,7 @@ jobs:
           done < configs/release.config
         fi
 
-        # 配置和校验清单均来自上游 master，在合并 release.config 后同步调整。
+        # 配置和校验清单均来自固定上游，在合并 release.config 后同步调整。
         for pkg in frpc luci-app-frpc luci-i18n-frpc-zh-cn zerotier luci-app-zerotier luci-i18n-zerotier-zh-cn; do
           sed -i "s/^CONFIG_PACKAGE_${pkg}=[ym]$/# CONFIG_PACKAGE_${pkg} is not set/" openwrt/.config
           sed -i "s/^${pkg}$/!${pkg}/" .github/required-packages.txt
@@ -311,12 +344,13 @@ jobs:
         OPT_OPENCLASH: ${{ github.event.inputs.openclash || 'false' }}
         OPT_PASSWALL2: ${{ github.event.inputs.passwall2 || 'false' }}
         OPT_MOSDNS: ${{ github.event.inputs.mosdns || 'false' }}
-        OPT_LUCKY: ${{ github.event.inputs.lucky || 'true' }}
+        OPT_LUCKY: ${{ github.event.inputs.lucky || 'false' }}
         OPT_WIREGUARD: ${{ github.event.inputs.wireguard || 'true' }}
-        EXTRA_PACKAGES: ${{ github.event.inputs.extra_packages || 'luci-app-nikki luci-i18n-nikki-zh-cn luci-app-sqm luci-i18n-sqm-zh-cn luci-app-ttyd luci-i18n-ttyd-zh-cn luci-app-autoreboot luci-i18n-autoreboot-zh-cn' }}
+        EXTRA_PACKAGES: ${{ github.event.inputs.extra_packages || 'luci-app-nikki luci-i18n-nikki-zh-cn luci-app-sqm luci-i18n-sqm-zh-cn luci-app-ttyd luci-i18n-ttyd-zh-cn luci-app-autoreboot luci-i18n-autoreboot-zh-cn ddns-go luci-app-ddns-go luci-i18n-ddns-go-zh-cn' }}
         OPTIONAL_PACKAGES_FILE: ${{ runner.temp }}/optional-packages.txt
       run: |
         cd openwrt
+        export EXTRA_PACKAGES="$EXTRA_PACKAGES luci-app-nikki-concord"
         bash "$GITHUB_WORKSPACE/.github/scripts/apply-extra-packages.sh"
 
     - name: 强制目标平台与机型
@@ -507,6 +541,7 @@ jobs:
     # =========================================================
     - name: 校验关键包
       run: |
+        bash "$PT/check-config.sh"
         LIST="${{ github.workspace }}/.github/required-packages.txt"
         if [ ! -f "$LIST" ]; then
           echo "::error::缺少 ${LIST}（每个分支必须各有一份）"
@@ -886,16 +921,20 @@ jobs:
       if: (!cancelled())
       run: df -hT
 
-    - name: Upload bin directory
-      uses: actions/upload-artifact@main
-      if: steps.compile.outputs.status == 'success' && env.UPLOAD_BIN_DIR == 'true'
+    - name: 核验 ITB 内实际系统和 APK 签名
+      id: verified
+      run: bash "$PT/verify.sh" "$RUNNER_TEMP/concord-proof"
+
+    - name: Upload signed package and verification evidence
+      uses: actions/upload-artifact@v4
       with:
-        name: Taurus_bin${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
-        path: bin
+        name: PT1570_Concord_r54${{ env.FILE_DATE }}
+        path: ${{ runner.temp }}/concord-proof
+        if-no-files-found: error
 
     - name: Organize files
       id: organize
-      if: steps.compile.outputs.status == 'success' && env.UPLOAD_FIRMWARE == 'true' && !cancelled()
+      if: steps.verified.outcome == 'success' && env.UPLOAD_FIRMWARE == 'true' && !cancelled()
       run: |
         cd bin/targets/*/*
         test -s "immortalwrt-taurus-generic-${PROFILE}-squashfs-sysupgrade.itb"
@@ -904,7 +943,7 @@ jobs:
         echo "status=success" >> "$GITHUB_OUTPUT"
 
     - name: Upload firmware directory
-      uses: actions/upload-artifact@main
+      uses: actions/upload-artifact@v4
       if: steps.organize.outputs.status == 'success' && !cancelled()
       with:
         name: Taurus_firmware${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}

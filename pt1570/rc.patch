@@ -1,0 +1,14 @@
+diff --git a/package/base-files/files/etc/rc.common b/package/base-files/files/etc/rc.common
+--- a/package/base-files/files/etc/rc.common
++++ b/package/base-files/files/etc/rc.common
+@@ -187,4 +187,10 @@
+ ALL_COMMANDS="${ALL_COMMANDS} ${EXTRA_COMMANDS}"
+ ALL_HELP="${ALL_HELP}${EXTRA_HELP}"
+ list_contains ALL_COMMANDS "$action" || action=help
++case "${initscript##*/}" in
++	nikki|nikkic|[SK]??nikki|[SK]??nikkic)
++		if [ -z "$IPKG_INSTROOT" ] && [ -f /etc/nikkic/scripts/interlock.sh ]; then
++			. /etc/nikkic/scripts/interlock.sh || exit 1
++		fi ;;
++esac
+ $action "$@"
