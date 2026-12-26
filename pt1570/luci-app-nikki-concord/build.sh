@@ -15,7 +15,8 @@ export CC_aarch64_unknown_linux_musl="$TARGET_CC_NOCACHE"
 export CXX_aarch64_unknown_linux_musl="${prefix}g++"
 export AR_aarch64_unknown_linux_musl="${prefix}ar"
 export RANLIB_aarch64_unknown_linux_musl="${prefix}ranlib"
-export CFLAGS_aarch64_unknown_linux_musl="-mcpu=cortex-a53 -ffile-prefix-map=$build=/build"
+# Native Cargo dependencies can embed __FILE__ from the registry outside $build.
+export CFLAGS_aarch64_unknown_linux_musl="-mcpu=cortex-a53 -ffile-prefix-map=$HOME=/rust -ffile-prefix-map=$build=/build"
 export CXXFLAGS_aarch64_unknown_linux_musl="$CFLAGS_aarch64_unknown_linux_musl"
 export BINDGEN_EXTRA_CLANG_ARGS_aarch64_unknown_linux_musl="--target=$target -isystem $toolchain/include"
 export JEMALLOC_SYS_WITH_LG_PAGE=12
