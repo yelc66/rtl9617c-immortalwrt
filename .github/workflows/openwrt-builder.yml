@@ -288,6 +288,13 @@ jobs:
           done < configs/release.config
         fi
 
+        # 配置和校验清单均来自上游 master，在合并 release.config 后同步调整。
+        for pkg in frpc luci-app-frpc luci-i18n-frpc-zh-cn zerotier luci-app-zerotier luci-i18n-zerotier-zh-cn; do
+          sed -i "s/^CONFIG_PACKAGE_${pkg}=[ym]$/# CONFIG_PACKAGE_${pkg} is not set/" openwrt/.config
+          sed -i "s/^${pkg}$/!${pkg}/" .github/required-packages.txt
+          grep -Fxq "!${pkg}" .github/required-packages.txt
+        done
+
         chmod +x "$DIY_P2_SH"
         cd openwrt
         "$GITHUB_WORKSPACE/$DIY_P2_SH"
