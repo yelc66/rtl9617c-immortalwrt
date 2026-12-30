@@ -56,6 +56,9 @@ for driver in 8852ce 8192xbe; do
     grep "^kmod-rtw89-$driver - " "$proof/installed.manifest"
     test -s "$root"/lib/modules/*/rtw89_"$driver".ko*
 done
+for package in kmod-rtl9617c-wfo rtl9617c-wfo-firmware; do
+    grep "^$package - " "$proof/installed.manifest"
+done
 for manifest in "$bin/$name.manifest" "$proof/installed.manifest"; do
     grep -Fx "$pkg - $version" "$manifest"
     missing=$(comm -23 <(awk '{print $1}' "$here/51900377404.manifest" | sort) <(awk '{print $1}' "$manifest" | sort))

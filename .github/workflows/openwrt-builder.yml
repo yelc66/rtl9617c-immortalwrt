@@ -121,7 +121,7 @@ env:
   BUILD_ROOT: /workdir
   SOURCE: crysister/rtl9617c-immortalwrt
   REPO_URL: https://github.com/crysister/rtl9617c-immortalwrt
-  REPO_BRANCH: a7e2a9e4bbd23ba4a4890b132c00c9ac45dc4b16
+  REPO_BRANCH: 7f328c7a21c1712784a4563f8d7f85c1a9b4d66a
   PT: .pt-src/overlay/pt1570
   FEEDS_CONF: ''
   CONFIG_FILE: .config
