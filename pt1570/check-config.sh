@@ -17,6 +17,6 @@ for symbol in USE_APK USE_MUSL SIGNED_PACKAGES SIGN_EACH_PACKAGE SIGNATURE_CHECK
     grep -Fx "CONFIG_$symbol=y" .config
 done
 grep -Fx 'CONFIG_TARGET_ARCH_PACKAGES="aarch64_cortex-a53"' .config
-if grep -E '^CONFIG_(BUILDBOT|TARGET_ALL_PROFILES|PACKAGE_((luci-(app|i18n)-)?(frpc|zerotier|lucky)(-zh-cn)?|mihomo-alpha))=[ym]$' .config; then
+if grep -E '^CONFIG_(BUILDBOT|TARGET_ALL_PROFILES|PACKAGE_((luci-(app|i18n)-)?(frpc|zerotier|lucky)(-zh-cn)?|mihomo-alpha|nikki|mihomo-meta|luci-app-nikki|luci-i18n-nikki-zh-cn))=[ym]$' .config; then
     exit 1
 fi

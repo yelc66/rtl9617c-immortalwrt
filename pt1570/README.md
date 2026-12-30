@@ -1,8 +1,6 @@
 # PT1570-H10-CT 2.5G · Nikki Concord r54
 
-工作流只接受手动调度，沿用 51900377404 的参数。默认不装 Lucky，保留 WireGuard、原八个额外包和 DDNS-Go 三包。保留基线的 222 行配置和 278 个已装包，仍排除 FRPC、ZeroTier。配置和包清单各自做包含性检查，原 Nikki、Mihomo 及 LuCI 和翻译另核版本。八个 Git feed 的提交见 `feeds.lock`。原上游脚本拉取的三个 FTTR 本地链接没有记录提交，目标机型不装 FTTR。
-
-构建时在固定的 Nikki feed 中只补 `firewall_include.sh`，保留原 init、配置和 Mihomo。fw4 仅在有启动标记、Mihomo 进程存在且 Concord 空闲时放行。启动时原 init 已持锁，调用 include 后才写入接管标记，因此 include 不重复加锁，也不等待接管标记。换回未打补丁的 Nikki 包会丢失这层保护。
+工作流使用固定上游提交构建 PT1570-H10-CT 2.5G。镜像保留 Nikki Concord、WireGuard、DDNS-Go 和其余基线包，排除旧版 Nikki、Mihomo、Lucky、FRPC 和 ZeroTier。构建同时检查配置、安装包清单和解包后的根文件系统。
 
 固定上游的 `rc.common` 只对这两项服务做调度检查。为覆盖自带路由的用户配置，两项服务互斥，包括纯核心模式。切换须手动关闭并停止原服务，再启用另一项。检查失败不会代停对方。旧固件单装新 APK 缺少反向检查，启动会被拒绝。
 

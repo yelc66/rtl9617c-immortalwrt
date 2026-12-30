@@ -29,19 +29,12 @@ test "$(stat -c%s "$work/rootfs")" = "$size"
 staging_dir/host/bin/unsquashfs4 -no-progress -d "$root" "$work/rootfs" etc usr lib www bin sbin
 bash -n "$root/etc/rc.common"
 grep -Fq '. /etc/nikkic/scripts/interlock.sh' "$root/etc/rc.common"
-test -L "$root/etc/rc.d/S99nikki"
-test "$(readlink "$root/usr/bin/mihomo")" = /usr/libexec/mihomo
-test -x "$root/usr/libexec/mihomo"
+for file in etc/rc.d/S99nikki etc/init.d/nikki etc/config/nikki etc/nikki usr/bin/mihomo usr/libexec/mihomo; do
+    test ! -e "$root/$file" && test ! -L "$root/$file" || exit 1
+done
 for file in etc/init.d/nikkic usr/libexec/nikkic/concord usr/libexec/nikkic-log etc/nikkic/scripts/core.sh; do
     test -x "$root/$file"
 done
-test -s "$root/usr/share/luci/menu.d/luci-app-nikki.json"
-test -s "$root/usr/share/rpcd/ucode/luci.nikki"
-cmp feeds/nikki/nikki/files/nikki.init "$root/etc/init.d/nikki"
-cmp feeds/nikki/nikki/files/nikki.conf "$root/etc/config/nikki"
-fw4="$root/etc/nikki/scripts/firewall_include.sh"
-cmp feeds/nikki/nikki/files/scripts/firewall_include.sh "$fw4"
-grep -Fq 'action=nikki_fw4' "$fw4"
 python3 "$here/check-tree.py" "$root" | tee "$proof/tree-check.txt"
 core="$root/usr/libexec/nikkic"
 readelf -lW "$core/concord" | grep -F '/lib/ld-musl-aarch64.so.1'
@@ -67,9 +60,7 @@ for manifest in "$bin/$name.manifest" "$proof/installed.manifest"; do
     grep -Fx "$pkg - $version" "$manifest"
     missing=$(comm -23 <(awk '{print $1}' "$here/51900377404.manifest" | sort) <(awk '{print $1}' "$manifest" | sort))
     if [[ -n "$missing" ]]; then echo "Missing packages in $manifest: $missing" >&2; exit 1; fi
-    grep -E '^(nikki|mihomo-meta|luci-app-nikki|luci-i18n-nikki-zh-cn) ' "$here/51900377404.manifest" |
-        while read -r entry; do grep -Fx "$entry" "$manifest"; done
-    if grep -E '^((luci-(app|i18n)-)?(frpc|zerotier|lucky)(-zh-cn)?|mihomo-alpha) ' "$manifest"; then exit 1; fi
+    if grep -E '^((luci-(app|i18n)-)?(frpc|zerotier|lucky)(-zh-cn)?|mihomo-alpha|nikki|mihomo-meta|luci-app-nikki|luci-i18n-nikki-zh-cn) ' "$manifest"; then exit 1; fi
 done
 
 # Parse and re-encode only the public key. Verify with an isolated trust directory.

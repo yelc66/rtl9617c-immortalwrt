@@ -50,7 +50,7 @@ on:
       extra_packages:
         description: '额外编译的 package（空格或逗号分隔，如 luci-app-ttyd kmod-usb-storage；插件请优先用上面的勾选项）'
         required: false
-        default: 'luci-app-nikki luci-i18n-nikki-zh-cn luci-app-sqm luci-i18n-sqm-zh-cn luci-app-ttyd luci-i18n-ttyd-zh-cn luci-app-autoreboot luci-i18n-autoreboot-zh-cn ddns-go luci-app-ddns-go luci-i18n-ddns-go-zh-cn'
+        default: 'luci-app-sqm luci-i18n-sqm-zh-cn luci-app-ttyd luci-i18n-ttyd-zh-cn luci-app-autoreboot luci-i18n-autoreboot-zh-cn ddns-go luci-app-ddns-go luci-i18n-ddns-go-zh-cn'
         type: string
       rtl9617c_pon:
         description: '9617c 组件：PON 控制套件（rtl9617c-pon-control + luci-app-rtl9617c-pon）'
@@ -121,7 +121,7 @@ env:
   BUILD_ROOT: /workdir
   SOURCE: crysister/rtl9617c-immortalwrt
   REPO_URL: https://github.com/crysister/rtl9617c-immortalwrt
-  REPO_BRANCH: 58c68ca206d70abee37ed1b0da16926f027a2ff4
+  REPO_BRANCH: a7e2a9e4bbd23ba4a4890b132c00c9ac45dc4b16
   PT: .pt-src/overlay/pt1570
   FEEDS_CONF: ''
   CONFIG_FILE: .config
@@ -261,7 +261,6 @@ jobs:
         while read -r kind feed uri; do
           test "$(git -C "feeds/$feed" rev-parse HEAD)" = "${uri##*^}"
         done < "$PT/feeds.lock"
-        git -C feeds/nikki apply "$GITHUB_WORKSPACE/$PT/nikki-fw4.patch"
         # crysister/rtl9617c-packages 以 git submodule 聚合 10 个子仓库，确保递归拉齐
         if [ -f feeds/rtl9617c/.gitmodules ]; then
           (cd feeds/rtl9617c && git submodule update --init --recursive)
@@ -346,12 +345,16 @@ jobs:
         OPT_MOSDNS: ${{ github.event.inputs.mosdns || 'false' }}
         OPT_LUCKY: ${{ github.event.inputs.lucky || 'false' }}
         OPT_WIREGUARD: ${{ github.event.inputs.wireguard || 'true' }}
-        EXTRA_PACKAGES: ${{ github.event.inputs.extra_packages || 'luci-app-nikki luci-i18n-nikki-zh-cn luci-app-sqm luci-i18n-sqm-zh-cn luci-app-ttyd luci-i18n-ttyd-zh-cn luci-app-autoreboot luci-i18n-autoreboot-zh-cn ddns-go luci-app-ddns-go luci-i18n-ddns-go-zh-cn' }}
+        EXTRA_PACKAGES: ${{ github.event.inputs.extra_packages || 'luci-app-sqm luci-i18n-sqm-zh-cn luci-app-ttyd luci-i18n-ttyd-zh-cn luci-app-autoreboot luci-i18n-autoreboot-zh-cn ddns-go luci-app-ddns-go luci-i18n-ddns-go-zh-cn' }}
         OPTIONAL_PACKAGES_FILE: ${{ runner.temp }}/optional-packages.txt
       run: |
         cd openwrt
         export EXTRA_PACKAGES="$EXTRA_PACKAGES luci-app-nikki-concord"
         bash "$GITHUB_WORKSPACE/.github/scripts/apply-extra-packages.sh"
+        for pkg in nikki mihomo-meta luci-app-nikki luci-i18n-nikki-zh-cn; do
+          sed -i "/^CONFIG_PACKAGE_${pkg}=/d; /^# CONFIG_PACKAGE_${pkg} is not set$/d" .config
+          printf '# CONFIG_PACKAGE_%s is not set\n' "$pkg" >> .config
+        done
 
     - name: 强制目标平台与机型
       run: |
